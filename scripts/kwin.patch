@@ -1,0 +1,127 @@
+--- a/src/backends/CMakeLists.txt
++++ b/src/backends/CMakeLists.txt
+@@ -1,3 +1,4 @@
++add_subdirectory(anland)
+ add_subdirectory(drm)
+ add_subdirectory(fakeinput)
+ add_subdirectory(libinput)
+
+--- a/src/main_wayland.cpp
++++ b/src/main_wayland.cpp
+@@ -10,6 +10,7 @@
+ 
+ #include "config-kwin.h"
+ 
++#include "backends/anland/anland_backend.h"
+ #include "backends/drm/drm_backend.h"
+ #include "backends/virtual/virtual_backend.h"
+ #include "backends/wayland/wayland_backend.h"
+@@ -346,6 +347,7 @@
+                                      i18n("Exits this instance so it can be restarted by kwin_wayland_wrapper."));
+ 
+     QCommandLineOption drmOption(QStringLiteral("drm"), i18n("Render through drm node."));
++    QCommandLineOption anlandOption(QStringLiteral("anland"), i18n("Render to the anland display daemon."));
+     QCommandLineOption locale1Option(QStringLiteral("locale1"), i18n("Extract locale information from locale1 rather than the user's configuration"));
+ 
+     QCommandLineParser parser;
+@@ -369,6 +371,7 @@
+     parser.addOption(scaleOption);
+     parser.addOption(outputCountOption);
+     parser.addOption(drmOption);
++    parser.addOption(anlandOption);
+     parser.addOption(locale1Option);
+ 
+     QCommandLineOption inputMethodOption(QStringLiteral("inputmethod"),
+@@ -430,6 +433,7 @@
+         X11,
+         Wayland,
+         Virtual,
++        Anland,
+     };
+ 
+     BackendType backendType;
+@@ -439,7 +443,9 @@
+     qreal outputScale = 1;
+ 
+     // Decide what backend to use.
+-    if (parser.isSet(drmOption)) {
++    if (parser.isSet(anlandOption) || qEnvironmentVariableIsSet("ANLAND_SOCKET")) {
++        backendType = BackendType::Anland;
++    } else if (parser.isSet(drmOption)) {
+         backendType = BackendType::Kms;
+ #if KWIN_BUILD_X11
+     } else if (parser.isSet(x11DisplayOption)) {
+@@ -544,6 +550,15 @@
+         }));
+         break;
+     }
++    case BackendType::Anland: {
++        // The display-daemon socket path comes from $ANLAND_SOCKET; when it is
++        // unset the backend probes the well-known daemon locations
++        // (/run/display.sock, /tmp/anland/display_daemon.sock, ...) itself.
++        const QString anlandSocket = qEnvironmentVariable("ANLAND_SOCKET");
++        a.setSession(KWin::Session::create(KWin::Session::Type::Noop));
++        a.setOutputBackend(std::make_unique<KWin::AnlandBackend>(anlandSocket));
++        break;
++    }
+     }
+ 
+     KWin::WaylandServer *server = KWin::WaylandServer::create();
+
+--- a/src/scene/itemrenderer_opengl.cpp
++++ b/src/scene/itemrenderer_opengl.cpp
+@@ -7,2 +7,3 @@
+ #include "scene/itemrenderer_opengl.h"
++#include "backends/anland/anland_hdr_gain.h"
+ #include "core/colorpipeline.h"
+@@ -374,2 +375,3 @@
+             shader->setColorspaceUniforms(renderNode.colorDescription, renderTarget.colorDescription(), renderNode.renderingIntent);
++            anlandApplyHdrContentGain(shader, renderNode.colorDescription, renderTarget.colorDescription(), renderNode.renderingIntent);
+         }
+diff --git a/src/pointer_input.h b/src/pointer_input.h
+--- a/src/pointer_input.h
++++ b/src/pointer_input.h
+@@ -86,4 +86,16 @@
+     void processMotionAbsolute(const QPointF &pos, std::chrono::microseconds time, InputDevice *device = nullptr);
++    /**
++     * @internal
++     * Dispatch one motion with an absolute position and a client-visible delta.
++     */
++    void processMotionAbsoluteWithDelta(const QPointF &pos,
++                                        const QPointF &delta,
++                                        const QPointF &deltaNonAccelerated,
++                                        std::chrono::microseconds time,
++                                        InputDevice *device)
++    {
++        processMotionInternal(pos, delta, deltaNonAccelerated, time, device, MotionType::Motion);
++    }
+     /**
+      * @internal
+      */
+--- a/src/inputmethod.h
++++ b/src/inputmethod.h
+@@ -91,6 +91,7 @@
+     RectF cursorRectangle() const;
++    void commitText(const QString &text);
+ 
+ Q_SIGNALS:
+     void panelChanged();
+     void activeChanged(bool active);
+     void modeChanged(VirtualKeyboardVisibility mode);
+--- a/src/inputmethod.cpp
++++ b/src/inputmethod.cpp
+@@ -502,6 +502,14 @@
+     }
+ }
+ 
++void InputMethod::commitText(const QString &text)
++{
++    if (text.isEmpty()) {
++        return;
++    }
++    commitString(m_serial++, text);
++}
++
+ void InputMethod::commitString(quint32 serial, const QString &text)
+ {
+     if (auto t2 = waylandServer()->seat()->textInputV2(); t2 && t2->isEnabled()) {

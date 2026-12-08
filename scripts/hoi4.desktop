@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=HOI4
+Exec=/home/kali/hoi4.sh
+Icon=/opt/hoi4/assets/game-icon.png
+Terminal=false
