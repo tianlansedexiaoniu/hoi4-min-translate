@@ -39,7 +39,7 @@
         ├─ Xwayland 24.1.15（打 kgsl GBM 补丁）→  X 屏幕 :0（2670×1200）
         ├─ XFCE：xfdesktop（桌面图标）+ xfce4-panel（任务栏）
         ├─ Mesa 26.1.6（kgsl / turnip）= GPU 硬件加速
-        └─ HOI4 1.19.2（x86-64 ELF）→ 由 box64 v0.4.3 Dynarec 转译执行
+        └─ HOI4 1.19.2（x86-64 ELF）→ 由 box64 v0.4.5 Dynarec 转译执行
 ```
 
 ### 四个关键成功要素（缺一不可）
@@ -214,7 +214,7 @@ cp -a /sdcard/<部署文件夹>/scripts/build.sh \
 cd /tmp/anland-build && ANLAND_INSTALL=1 bash build.sh
 ```
 
-> **重要**：`libkwin.so.6.7.4` 是核心。原始备份在 `/root/libkwin.so.6.7.4.bak_notouch`，当前安装的是"拖动不卡顿版"（touch + pointer 同时发）。如需恢复：`cp /root/libkwin.so.6.7.4.bak_notouch /usr/lib/aarch64-linux-gnu/libkwin.so.6.7.4 && ldconfig`。
+> **重要**：`libkwin.so.6.7.4` 是核心。原始备份在 `/root/libkwin.so.6.7.4.bak（你的备份）`，当前安装的是"拖动不卡顿版"（touch + pointer 同时发）。如需恢复：`cp /root/libkwin.so.6.7.4.bak（你的备份） /usr/lib/aarch64-linux-gnu/libkwin.so.6.7.4 && ldconfig`。
 
 ### 4.4 显示与光标配置
 
@@ -291,11 +291,11 @@ bash /sdcard/<部署文件夹>/scripts/deploy_all.sh
 | 宿主 | Android 15 内核，8 核 aarch64，10 GiB RAM + 11 GiB zram |
 | 系统 | Kali GNU/Linux Rolling arm64 |
 | 桌面 | Anland5：KWin(wayland) + Xwayland + XFCE 4 |
-| 转译 | box64 **v0.4.3 系统包**（`/usr/bin/box64`） |
+| 转译 | box64 **v0.4.5 + Dynarec**（`prebuilt_box64/`，见下文） |
 | 游戏 | HOI4 1.19.2 MULTi10，x86-64 Linux native（jc141 repack） |
 | DRM | 内置 Goldberg Steam Emulator |
 | 游戏目录 | `/opt/hoi4`（11 GB，42 个 DLC） |
-| 游戏源 | `/root/dl/pkg/opt/hoi4`（完整副本，用于恢复） |
+| 游戏源 | `/sdcard/hoi4-src/pkg/opt/hoi4（你的游戏源）`（完整副本，用于恢复） |
 
 ### 6.2 一键安装脚本
 
@@ -319,7 +319,7 @@ bash /home/kali/install_hoi4.sh stop
 
 ### 6.3 游戏本体与 DLC
 
-- 检查 `/opt/hoi4/hoi4` 是否存在且完整；缺失则从 `/root/dl/pkg/opt/hoi4` 恢复（11 GB）；源也没有时尝试从 `/root/dl/hearts-of-iron-iv_1.19.2_amd64.deb` 用 `dpkg-deb -x` 解包。
+- 检查 `/opt/hoi4/hoi4` 是否存在且完整；缺失则从 `/sdcard/hoi4-src/pkg/opt/hoi4（你的游戏源）` 恢复（11 GB）；源也没有时尝试从 `/sdcard/hoi4-src/hearts-of-iron-iv_1.19.2_amd64.deb` 用 `dpkg-deb -x` 解包。
 - **注意**：`/opt/hoi4` 有时会被清空，只剩 `path/relative/to/dll/394360/` 这种空目录（Goldberg 生成物），此时必须恢复。
 - **DLC 有 42 个**：**不要禁用全部 DLC**，会导致装备图形数据库错误（`GER_super_heavy_armor_entity` 等缺失，error.log 暴涨到 250 KB）。
 
@@ -353,23 +353,15 @@ graphics={
 >
 > **UI 缩放**：`gui_scale` 实测 1.2 / 1.3 都可，当前用 1.3。
 
-### 6.5 box64 参数：为什么用默认
+### 6.5 box64 版本要求（重要）
 
-经过多轮 A/B 实测：
+**必须用 box64 v0.4.5 + Dynarec**。旧版 v0.4.3 在长时间挂机时会死锁，已验证 v0.4.5 稳定。
 
-| 参数组合 | 出窗口 | 结果 |
-|---|---|---|
-| **全默认（当前采用）** | ~4s | 最稳，RSS 最低（484 MB） |
-| 默认 + `renice -20` | ~6s | 也能加载（renice 不是卡死元凶） |
-| 保守优化（DYNACACHE + BIGBLOCK=0 + MAXCPU=6 + SSE42） | ~10s | 也能加载，swap 最低，用户实测体感最快 |
-| 激进调优（SAFEFLAGS=0 / STRONGMEM=0 / DIRTY=1 / AVX=2 等） | — | **卡死**在 `Done creating device`，日志停滞、内存暴涨 |
-
-**结论**：
-
-- 最初卡死的真正原因是**禁用全部 DLC 造成的内存压力** + 激进 box64 参数叠加。
-- 当前启动脚本用**纯默认** box64 参数（`exec /usr/bin/box64 /opt/hoi4/hoi4 -dx11`），最稳。
-- `DynaCache=1`（缓存落盘）在 `/home/kali/.cache/box64`（4.7 MB），保留可加速转译。
-- **不要**用自编译的 v0.4.4（`-O3 -march=native -flto`），实测不如系统 v0.4.3 稳定。
+- 预编译二进制：`prebuilt_box64/box64_v0.4.5_dynarec`（免编译直接装到 `/usr/bin/box64`）
+- 自编译：`scripts/build_box64.sh`（三个坑：必须 `ARM_DYNAREC=ON`、跳过 python wrapper、不要静态链接）
+- 当前启动脚本用**纯默认** box64 参数（`exec /usr/bin/box64 /opt/hoi4/hoi4 -dx11`）
+- **不要**加 `BOX64_DYNAREC_PURGE`（加载巨慢）或 `MALLOC_ARENA_MAX`（无效）
+- `DynaCache=1`（缓存落盘）在 `/home/kali/.cache/box64`，保留可加速转译
 
 游戏启动脚本 `/home/kali/hoi4.sh`：
 
@@ -458,8 +450,9 @@ bash /home/kali/install_hoi4.sh check
 
 ### 9.2 性能边界
 
-- **开局后 tick 慢**：42 DLC + 13414 省份 + 全屏纹理会把内存吃满（VmSwap 曾达 4.46 GB），zram 换页风暴导致时间流速慢。这是内存压力，不是 box64 参数问题；禁用全部 DLC 能降 swap 但会破坏装备图形，需权衡。
-- **音频**：`ALSA write failed / Unknown PCM default` 属正常告警，游戏可运行。
+- **长时间挂机死锁（已修复）**：升级 box64 v0.4.5 + Dynarec 后解决，详见 6.5 节。
+- **开局后 tick 慢**：工作集较大时换页会拖慢速度，最有效的是游戏内关部队模型/降分辨率。
+- **音频**：`ALSA write failed / Unknown PCM default` 属正常告警，游戏可运行。启动脚本已加入 PipeWire 三件套（pipewire + wireplumber + pipewire-pulse）以创建 Anland 虚拟音频设备。
 - **Mesa**：`kgsl_pipe_get_param invalid param id: 14` 是 freedreno 驱动告警，不影响启动。
 
 ### 9.3 常见故障速查表
@@ -472,6 +465,7 @@ bash /home/kali/install_hoi4.sh check
 | 鼠标指针没了 | HOI4 改了默认 X 光标 | 启动脚本 `xsetroot -cursor_name left_ptr` |
 | 窗口没装饰 / 拖不动 | breeze 装饰没装 | 装 breeze 装饰包，kwinrc 配 `org.kde.breeze` |
 | KWin 被 Killed | 反复 kill 的残留信号 / 时序 | 彻底清理进程后重跑一键脚本 |
+| 挂机后突然 100% CPU 卡死 | box64 版本过旧 | 升级 box64 v0.4.5 + Dynarec（见 6.5 节） |
 | 游戏窗口回退成窗口模式 | 退出时显示模式被回写 | 保持全屏启动，或重跑 `install_hoi4.sh config` |
 | 桌面图标双击报 file manager 错误 | 缺 FileManager1 D-Bus 服务 | 用面板图标，或确认图标服务已启动 |
 
@@ -495,6 +489,8 @@ bash /home/kali/install_hoi4.sh check
 | `scripts/hoi4.sh`、`scripts/hoi4.desktop` | 游戏启动器与桌面图标 |
 | `scripts/hoi4_icon_service.py` | 最小 FileManager1 D-Bus 服务 |
 | `prebuilt_debs/` | 打补丁的 KWin + Xwayland 预编译包 |
+| `prebuilt_box64/box64_v0.4.5_dynarec` | box64 v0.4.5（Dynarec）预编译二进制 |
+| `scripts/build_box64.sh` | 从源码编译 box64 v0.4.5（含三个坑的规避） |
 | `kwin-overlay/anland/` | AnlandBackend 源码 |
 | `config/` | HOI4 配置样本（settings.txt / pdx_settings.txt / configs.user.ini） |
-| `docs/` | 原始详细文档（完整部署文档.md / README.md / README_HOI4.md） |
+| `docs/` | 详细文档（完整部署文档.md / README.md / README_HOI4.md） |

@@ -19,11 +19,13 @@
 set -u
 
 # ---------- 路径常量（改这里即可适配环境）----------
-SRC_GAME="/root/dl/pkg/opt/hoi4"          # 完整游戏源（含 42 DLC）
-SRC_TAR="/root/dl/hoi4"                   # jc141 原始解包目录（备用源）
+# 游戏源：用环境变量 SRC_GAME 覆盖，或把游戏解压到下面的默认路径。
+# 请指向你自己的游戏源（发布者机器上的备份路径不适用）。
+SRC_GAME="${SRC_GAME:-/sdcard/hoi4-src/pkg/opt/hoi4}"   # 完整游戏源（含 42 DLC）
+SRC_TAR="${SRC_TAR:-/sdcard/hoi4-src}"                  # jc141 原始解包目录（备用源）
 GAME_DIR="/opt/hoi4"
 GAME_BIN="$GAME_DIR/hoi4"
-BOX64="/usr/bin/box64"                    # v0.4.3 系统包，实测最优；勿换自编译版
+BOX64="/usr/bin/box64"                    # v0.4.5 + Dynarec（见 prebuilt_box64/）
 USER_NAME="kali"
 USER_HOME="/home/kali"
 CONF_DIR="$USER_HOME/.local/share/Paradox Interactive/Hearts of Iron IV"
@@ -53,10 +55,11 @@ do_install(){
   fi
   if [ ! -d "$SRC_GAME" ]; then
     warn "源目录 $SRC_GAME 不存在，尝试从 deb 解包..."
-    if [ -f /root/dl/hearts-of-iron-iv_1.19.2_amd64.deb ]; then
-      mkdir -p /root/dl/pkg
-      dpkg-deb -x /root/dl/hearts-of-iron-iv_1.19.2_amd64.deb /root/dl/pkg
-      SRC_GAME="/root/dl/pkg/opt/hoi4"
+    DEB_SRC="${SRC_DEB:-/sdcard/hoi4-src/hearts-of-iron-iv_1.19.2_amd64.deb}"
+    if [ -f "$DEB_SRC" ]; then
+      mkdir -p /sdcard/hoi4-src/pkg
+      dpkg-deb -x "$DEB_SRC" /sdcard/hoi4-src/pkg
+      SRC_GAME="/sdcard/hoi4-src/pkg/opt/hoi4"
     else
       warn "找不到任何游戏源，跳过安装。请把游戏放到 $SRC_GAME"
       return 1

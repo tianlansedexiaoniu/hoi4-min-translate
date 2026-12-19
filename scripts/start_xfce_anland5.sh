@@ -10,10 +10,24 @@ SOCK=/run/display.sock
 
 log(){ echo -e "\033[1;34m==> $*\033[0m"; }
 
-# 1. ensure daemon socket mapped into chroot
+# 1. ensure daemon socket mapped into chroot.
+# The KernelSU module anland-daemon auto-starts display_daemon on boot, and the
+# Anland app connects to it. Just open the Anland app on Android and keep it in
+# the foreground — the socket will appear here. No telnet / no extra Android
+# commands needed. If it stays missing, confirm the module is installed and the
+# app is running (see docs).
 if ! test -S "$SOCK"; then
-  log "mapping daemon socket (run on Android if missing)"
-  echo "  Android: busybox mount --bind /data/local/tmp/display_daemon.sock /data/local/nhsystem/kali-arm64/run/display.sock"
+  log "等待 Anland daemon socket ($SOCK)..."
+  log "请在 Android 上打开 Anland app 并保持前台；KernelSU 模块会自动启动 daemon。"
+  for i in $(seq 1 20); do
+    test -S "$SOCK" && break
+    sleep 1
+  done
+  if ! test -S "$SOCK"; then
+    log "错误: 仍无 socket。确认 KernelSU 模块 anland-daemon 已安装、Anland app 已打开。"
+    exit 1
+  fi
+  log "socket 已就绪"
 fi
 
 # 2. clean stale processes/sockets
@@ -25,7 +39,13 @@ mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
 # 3. system + session dbus (system bus REQUIRED for xfdesktop icons/GVFS)
 RDIR=/run/user/100000
 mkdir -p /run/dbus "$RDIR"; chown kali:kali "$RDIR"; chmod 0700 "$RDIR"
-[ -S /run/dbus/system_bus_socket ] || dbus-daemon --system --fork
+# System bus must be LIVE (a stale socket file is not enough).
+if ! dbus-send --system --dest=org.freedesktop.DBus --type=method_call /org/freedesktop/DBus org.freedesktop.DBus.ListNames >/dev/null 2>&1; then
+    pkill -f "dbus-daemon --system" 2>/dev/null
+    rm -f /run/dbus/system_bus_socket
+    dbus-daemon --system --fork
+    sleep 1
+fi
 
 # Session bus must be LIVE, not just a stale socket file. Test with dbus-send;
 # if dead, kill stale daemon, remove socket, restart as kali user.
@@ -36,6 +56,20 @@ if ! su - kali -c "XDG_RUNTIME_DIR=$RDIR DBUS_SESSION_BUS_ADDRESS=unix:path=$RDI
     sleep 1
 fi
 log "session dbus: $(su - kali -c "XDG_RUNTIME_DIR=$RDIR DBUS_SESSION_BUS_ADDRESS=unix:path=$RDIR/bus dbus-send --session --dest=org.freedesktop.DBus --type=method_call --print-reply /org/freedesktop/DBus org.freedesktop.DBus.ListNames 2>&1" | head -1)"
+
+# 3b. Audio stack (PipeWire). AnlandBackend's audio engine connects to the default
+# PipeWire socket via pw_context_connect(NULL), so pipewire must be running for
+# Anland to capture desktop audio -> Android speaker. wireplumber creates the virtual
+# anland-speaker/anland-mic nodes and sets them default; pipewire-pulse provides the
+# PulseAudio API for ordinary apps (browser/game). All run as kali in the user session.
+PWENV="XDG_RUNTIME_DIR=$RDIR DBUS_SESSION_BUS_ADDRESS=unix:path=$RDIR/bus"
+for p in $(ps -eo pid,comm | awk '$2=="pipewire"||$2=="wireplumber"||$2=="pipewire-pulse"{print $1}'); do kill -9 $p 2>/dev/null; done
+sleep 1
+setsid su - kali -c "$PWENV pipewire" >/tmp/pipewire.log 2>&1 < /dev/null &
+setsid su - kali -c "$PWENV wireplumber" >/tmp/wireplumber.log 2>&1 < /dev/null &
+setsid su - kali -c "$PWENV pipewire-pulse" >/tmp/pipewire-pulse.log 2>&1 < /dev/null &
+sleep 3
+if [ -S "$RDIR/pipewire-0" ]; then log "pipewire socket OK"; else log "警告: pipewire 未就绪"; fi
 
 # 4. KWin decoration (breeze) + 2x XFCE scaling
 cat > /home/kali/.config/kwinrc <<'EOF'

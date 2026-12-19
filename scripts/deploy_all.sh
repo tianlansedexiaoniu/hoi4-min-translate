@@ -27,6 +27,7 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
   dbus dbus-x11 x11-xserver-utils x11-utils xdotool xauth \
   xfce4 xfce4-panel thunar \
   python3-dbus gir1.2-glib-2.0 python3-gi \
+  pipewire wireplumber pipewire-pulse pavucontrol \
   breeze-icon-theme 2>/dev/null || warn "部分包装失败（可忽略非关键项）"
 
 log "2/7 检查 GPU 环境"
@@ -76,6 +77,15 @@ install -m 755 "$D"/scripts/hoi4_icon_service.py       /home/kali/hoi4_icon_serv
 install -m 755 "$D"/scripts/hoi4.sh                    /home/kali/hoi4.sh
 mkdir -p /home/kali/Desktop
 install -m 644 "$D"/scripts/hoi4.desktop /home/kali/Desktop/hoi4.desktop
+
+log "6.5/7 安装 box64 v0.4.5 (Dynarec)"
+if [ -f "$D/prebuilt_box64/box64_v0.4.5_dynarec" ]; then
+    cp -a /usr/bin/box64 /usr/bin/box64.orig 2>/dev/null || true
+    install -m 755 "$D/prebuilt_box64/box64_v0.4.5_dynarec" /usr/bin/box64
+    log "box64: $(/usr/bin/box64 -v 2>&1 | head -1)"
+else
+    warn "未找到预编译 box64，请手动安装 v0.4.5+Dynarec（见文档）"
+fi
 
 log "7/7 Android 侧手动步骤（chroot 内无法代劳，请按文档执行）"
 cat <<EOF

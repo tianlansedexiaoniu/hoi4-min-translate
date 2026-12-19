@@ -1,11 +1,12 @@
 #!/bin/bash
 # ============================================================================
-# 一键重启 Anland 5 桌面（图标 + 菜单 + 触控）
+# 一键重启 Anland 5 桌面（图标 + 菜单 + 触控 + 音频）
 # 用法：在 chroot root 下执行  /home/kali/restart_anland5.sh
 #
-# 说明：本脚本只做 chroot 内的事（清理 + 启动桌面）。
-# Android 侧的 daemon 重启 / socket 映射 / app 唤醒请在 Android root shell
-# 里执行 scripts/android_side.sh（不依赖 telnet）。
+# 说明：本脚本只做 chroot 内的事（清理 + 启动桌面 + 音频栈）。
+# Android 侧：KernelSU 模块开机会自动起 daemon，只需在 Android 上打开 Anland
+# app 并保持前台，socket 就会出现——无需 telnet、无需额外命令。
+# 若 socket 始终不出现，可选用 scripts/android_side.sh 在 Android root shell 排障。
 # ============================================================================
 RDIR=/run/user/100000
 SOCK=/run/display.sock
@@ -23,9 +24,18 @@ log "检查 display daemon socket..."
 if python3 -c "import socket;s=socket.socket(socket.AF_UNIX);s.connect('$SOCK')" 2>/dev/null; then
     log "daemon socket OK"
 else
-    log "错误: socket 不可用。请先在 Android root shell 里执行 android_side.sh："
-    log "  sh <部署文件夹>/scripts/android_side.sh"
-    exit 1
+    log "等待 Anland app 连接（最多 20 秒）..."
+    for i in $(seq 1 20); do
+        python3 -c "import socket;s=socket.socket(socket.AF_UNIX);s.connect('$SOCK')" 2>/dev/null && break
+        sleep 1
+    done
+    if python3 -c "import socket;s=socket.socket(socket.AF_UNIX);s.connect('$SOCK')" 2>/dev/null; then
+        log "daemon socket OK（app 已连接）"
+    else
+        log "错误: 仍无 socket。请在 Android 上打开 Anland app 并保持前台；"
+        log "  确认 KernelSU 模块 anland-daemon 已安装。排障可选 scripts/android_side.sh。"
+        exit 1
+    fi
 fi
 
 log "启动桌面（含图标+菜单）..."

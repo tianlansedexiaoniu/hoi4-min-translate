@@ -35,7 +35,7 @@ bash /home/kali/install_hoi4.sh stop
 | 游戏 | HOI4 1.19.2 MULTi10，GNU/Linux native (jc141 repack, appid 394360) |
 | DRM | 内置 Goldberg Steam Emulator |
 | 游戏目录 | `/opt/hoi4`（11 GB，42 个 DLC） |
-| 游戏源 | `/root/dl/pkg/opt/hoi4`（完整副本，用于恢复） |
+| 游戏源 | `/sdcard/hoi4-src/pkg/opt/hoi4（你的游戏源，可改）`（完整副本，用于恢复） |
 
 **关键前提**：所谓「Linux native」只是不需要 Wine，二进制仍是 x86-64，必须靠 box64 转译。
 
@@ -43,8 +43,8 @@ bash /home/kali/install_hoi4.sh stop
 
 ## 三、安装流程（脚本 `install` 阶段做的）
 
-1. **游戏本体**：检查 `/opt/hoi4/hoi4` 是否存在且完整；若缺失，从 `/root/dl/pkg/opt/hoi4` 恢复（11 GB）。
-   - 若源也没有，尝试从 `/root/dl/hearts-of-iron-iv_1.19.2_amd64.deb` 用 `dpkg-deb -x` 解包。
+1. **游戏本体**：检查 `/opt/hoi4/hoi4` 是否存在且完整；若缺失，从 `/sdcard/hoi4-src/pkg/opt/hoi4（你的游戏源，可改）` 恢复（11 GB）。
+   - 若源也没有，尝试从 `/sdcard/hoi4-src/hearts-of-iron-iv_1.19.2_amd64.deb` 用 `dpkg-deb -x` 解包。
    - **注意**：`/opt/hoi4` 有时会被清空，只剩 `path/relative/to/dll/394360/` 这种空目录（Goldberg 生成物），此时必须恢复。
 2. **DLC**：42 个，位于 `/opt/hoi4/dlc/`。不要禁用全部 DLC —— 会导致装备图形数据库错误（`GER_super_heavy_armor_entity` 等缺失，error.log 暴涨到 250 KB）。
 
@@ -138,5 +138,3 @@ bash /home/kali/restart_anland5.sh    # 用 setsid 脱离会话，正确恢复
 | `/home/kali/.config/xfce4/panel/launcher-23/17964641002.desktop` | 面板图标配置 |
 | `/home/kali/hoi4_icon_service.py` | 最小 FileManager1 D-Bus 服务 |
 | `/home/kali/start_hoi4_icon_service.sh` | 图标服务启停脚本 |
-| `/root/dl/HOI4_box64_diagnosis.md` | 性能诊断报告（交给 AI 交叉验证用，与本文不同） |
-| `/sdcard/AI垃圾桶/HOI4_box64_diagnosis.md` | 同上（sdcard 副本） |
