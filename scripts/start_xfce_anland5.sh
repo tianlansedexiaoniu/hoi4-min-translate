@@ -82,6 +82,27 @@ BorderSize=Normal
 EOF
 chown kali:kali /home/kali/.config/kwinrc
 
+# 4b. Disable KDE screen locking permanently.
+# In this chroot there is no ConsoleKit/LoginD session, so kscreenlocker_greet
+# crashes (missing QML module org.kde.plasma.private.sessions). After 4 crashes
+# KWin shows "The screen locker is broken and unlocking is not possible anymore"
+# and the screen is stuck forever. Prevent it from ever triggering:
+#   (a) disable the screensaver/lock in kscreensaverrc
+#   (b) clear the Lock Session shortcut (Meta+L) in kglobalshortcutsrc
+#   (c) neutralize the greeter binary as a last resort
+cat > /home/kali/.config/kscreensaverrc <<'EOF'
+[ScreenSaver]
+Enabled=false
+Lock=false
+Timeout=0
+EOF
+if [ -f /home/kali/.config/kglobalshortcutsrc ]; then
+  sed -i 's/^Lock Session=.*/Lock Session=none,none,Lock Session/' /home/kali/.config/kglobalshortcutsrc
+fi
+GREET=/usr/lib/aarch64-linux-gnu/libexec/kscreenlocker_greet
+if [ -x "$GREET" ]; then chmod -x "$GREET" 2>/dev/null; fi
+chown kali:kali /home/kali/.config/kscreensaverrc
+
 # 5. launch KWin (Anland backend) with clean env
 log "starting KWin (Anland backend) + Xwayland"
 env -i HOME=/home/kali USER=kali SHELL=/bin/bash \

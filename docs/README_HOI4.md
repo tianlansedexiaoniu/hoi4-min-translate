@@ -56,13 +56,13 @@ bash /home/kali/install_hoi4.sh stop
 
 | 文件 | 作用 | 关键设置 |
 |---|---|---|
-| `settings.txt` | 图形/UI | `size=2670x1200`、`fullScreen=yes`、`borderless=yes`、`gui_scale=1.3`、`shadows=no`、`multi_sampling=0` |
+| `settings.txt` | 图形/UI | `size=2670x1200`、`fullScreen=yes`、`borderless=yes`、`gui_scale=1.6`、`shadows=no`、`multi_sampling=0` |
 | `pdx_settings.txt` | 语言 | `l_simp_chinese` |
 | `GSE Saves/settings/configs.user.ini` | Goldberg 语言 | `language=schinese` |
 
 **坑**：游戏退出时会把当前显示模式**回写**到 `settings.txt`。如果用窗口模式启动过，退出后配置会被覆盖成 `fullScreen=no`。解决：保持全屏启动，或重新跑 `install_hoi4.sh config`。
 
-**UI 缩放**：`gui_scale` 实测 1.2 / 1.3 都可，当前 1.3。
+**UI 缩放**：`gui_scale` 实测 1.2 / 1.3 / 1.6 都可，当前 1.6。
 
 ---
 

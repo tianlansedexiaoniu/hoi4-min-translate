@@ -92,7 +92,7 @@ def setval(key,val):
     s=re.sub(r'(\b'+re.escape(key)+r'=)[^\r\n]*', r'\g<1>'+val, s)
 setval('size','{ x=2670 y=1200 }')
 setval('min_gui','{ x=1280 y=720 }')
-setval('gui_scale','1.300000')
+setval('gui_scale','1.600000')
 setval('fullScreen','yes')
 setval('borderless','yes')
 setval('shadows','no')

@@ -266,19 +266,19 @@ cursorSize=24
 bash /sdcard/<部署文件夹>/scripts/deploy_all.sh
 ```
 
-它做 7 件事：
+**★ 本工具完成除 HOI4 游戏本体（11GB）之外的全部配置**。它做 7 件事：
 
 | 阶段 | 内容 |
 |---|---|
-| 1/7 | 安装 chroot 依赖包（dbus / xfce4 / xdotool / python3-dbus / breeze 等） |
+| 1/7 | 安装 chroot 依赖包（dbus / xfce4 / xdotool / PipeWire 音频栈 / breeze 等） |
 | 2/7 | 检查 GPU 环境（`/dev/dri/renderD128` + Mesa 驱动） |
 | 3/7 | 安装打补丁的 KWin + Xwayland（优先预编译 .deb，否则触发 build.sh 编译） |
-| 4/7 | 写 KWin 装饰配置 kwinrc |
-| 5/7 | 写光标配置 kcminputrc（防 HOI4 改指针后无光标） |
-| 6/7 | 安装启动 / 重启 / 图标服务脚本到 `/home/kali/` |
-| 7/7 | 打印 Android 侧手动步骤提示 |
+| 4/7 | 写 KWin 装饰 / 光标 / box64 转译优化（`FORWARD=1024`）配置 |
+| 5/7 | 安装全部脚本：`start_xfce_anland5.sh`、`restart_anland5.sh`（含 `/` 和 `/sdcard/` 副本）、图标服务、`hoi4.sh`、`install_hoi4.sh`、`hoi4.desktop` |
+| 6/7 | 安装 box64 v0.4.5（Dynarec + 死锁修复，预编译免编译） |
+| 7/7 | 打印 Android 侧步骤 + **HOI4 游戏文件放置路径提示** |
 
-脚本会把 `start_xfce_anland5.sh`、`restart_anland5.sh`（含 `/restart_anland5.sh`、`/sdcard/` 副本）、图标服务脚本、`hoi4.sh`、`hoi4.desktop` 安装到位。
+最后一步会明确提示：把 HOI4 1.19.2 游戏目录放到 `/opt/hoi4`（即 `/opt/hoi4/hoi4` 存在、42 DLC 完整），或设 `SRC_GAME=/你的/游戏源路径` 后运行 `install_hoi4.sh install`。游戏配置（全屏/中文/UI 1.6x）用 `install_hoi4.sh config`。
 
 ---
 
@@ -329,7 +329,7 @@ bash /home/kali/install_hoi4.sh stop
 
 | 文件 | 作用 | 关键设置 |
 |---|---|---|
-| `settings.txt` | 图形 / UI | `size=2670x1200`、`fullScreen=yes`、`borderless=yes`、`gui_scale=1.3`、`shadows=no`、`multi_sampling=0` |
+| `settings.txt` | 图形 / UI | `size=2670x1200`、`fullScreen=yes`、`borderless=yes`、`gui_scale=1.6`、`shadows=no`、`multi_sampling=0` |
 | `pdx_settings.txt` | 语言 | `l_simp_chinese` |
 | `GSE Saves/settings/configs.user.ini` | Goldberg 语言 | `language=schinese` |
 
@@ -340,7 +340,7 @@ language="l_simp_chinese"
 graphics={
     size={ x=2670 y=1200 }
     min_gui={ x=1280 y=720 }
-    gui_scale=1.300000
+    gui_scale=1.600000
     fullScreen=yes
     borderless=yes
     shadows=no
@@ -351,17 +351,22 @@ graphics={
 
 > **坑**：游戏退出时会把当前显示模式**回写**到 `settings.txt`。若用窗口模式启动过，退出后会被覆盖成 `fullScreen=no`。解决：保持全屏启动，或重新跑 `install_hoi4.sh config`。
 >
-> **UI 缩放**：`gui_scale` 实测 1.2 / 1.3 都可，当前用 1.3。
+> **UI 缩放**：`gui_scale` 实测 1.2 / 1.3 / 1.6 都可，当前用 1.6。
 
-### 6.5 box64 版本要求（重要）
+> **★ 存档路径（固定运行用户）**：`hoi4.sh` 固定以 **kali 用户**运行（从 root 调用会自动 `su - kali`），HOME=/home/kali，XDG_DATA_HOME=/home/kali/.local/share。存档统一落在：
+> `/home/kali/.local/share/Paradox Interactive/Hearts of Iron IV/save games/`
+> **不要以 root 直接跑游戏**——否则 HOME=/root，存档会写到 `/root/.local/share/...`，而游戏界面读的是 kali 目录，表现为"存档保存后消失"。若曾有存档写进 root 目录，复制过来即可：`cp /root/.local/share/Paradox Interactive/Hearts of Iron IV/save games/*.hoi4 /home/kali/.local/share/Paradox Interactive/Hearts of Iron IV/save games/`。
+
+### 6.5 box64 版本要求与转译优化（重要）
 
 **必须用 box64 v0.4.5 + Dynarec**。旧版 v0.4.3 在长时间挂机时会死锁，已验证 v0.4.5 稳定。
 
 - 预编译二进制：`prebuilt_box64/box64_v0.4.5_dynarec`（免编译直接装到 `/usr/bin/box64`）
 - 自编译：`scripts/build_box64.sh`（三个坑：必须 `ARM_DYNAREC=ON`、跳过 python wrapper、不要静态链接）
-- 当前启动脚本用**纯默认** box64 参数（`exec /usr/bin/box64 /opt/hoi4/hoi4 -dx11`）
+- **转译优化**：`~/.box64rc` 里设 `[hoi4] BOX64_DYNAREC_FORWARD=1024`——HOI4 这类策略/模拟负载实测时间流速大幅提升（比肩电脑），是唯一验证有效且低风险的优化项。deploy_all.sh 会自动写入。
+- 其余参数保持默认：`CALLRET=2`（已默认最优）、`BIGBLOCK=2`（=3 实测更慢）、`SAFEFLAGS=1`（=0 有静默算错风险）
 - **不要**加 `BOX64_DYNAREC_PURGE`（加载巨慢）或 `MALLOC_ARENA_MAX`（无效）
-- `DynaCache=1`（缓存落盘）在 `/home/kali/.cache/box64`，保留可加速转译
+- `DynaCache=1`（缓存落盘）在 `/home/kali/.cache/box64`，保留可加速转译；改 FORWARD 后缓存 hash 变化，首次加载会重新生成
 
 游戏启动脚本 `/home/kali/hoi4.sh`：
 
@@ -452,7 +457,7 @@ bash /home/kali/install_hoi4.sh check
 
 - **长时间挂机死锁（已修复）**：升级 box64 v0.4.5 + Dynarec 后解决，详见 6.5 节。
 - **开局后 tick 慢**：工作集较大时换页会拖慢速度，最有效的是游戏内关部队模型/降分辨率。
-- **音频**：`ALSA write failed / Unknown PCM default` 属正常告警，游戏可运行。启动脚本已加入 PipeWire 三件套（pipewire + wireplumber + pipewire-pulse）以创建 Anland 虚拟音频设备。
+- **音频**：启动脚本已加入 PipeWire 三件套（pipewire + wireplumber + pipewire-pulse）创建 Anland 虚拟音频设备。**游戏启动脚本 `hoi4.sh` 必须显式设 `PULSE_SERVER=unix:/run/user/100000/pulse/native`**——游戏以 root 运行、PipeWire 是 kali 用户的，不指定时游戏回退到 ALSA 直连硬件并失败（日志出现 `ALSA write failed`），就没声音。设了之后游戏音频流会走 `box64 → Anland remote speaker`，用 `wpctl status` 可见 `[active]` 的 output_FL/output_FR 流。
 - **Mesa**：`kgsl_pipe_get_param invalid param id: 14` 是 freedreno 驱动告警，不影响启动。
 
 ### 9.3 常见故障速查表
@@ -468,6 +473,7 @@ bash /home/kali/install_hoi4.sh check
 | 挂机后突然 100% CPU 卡死 | box64 版本过旧 | 升级 box64 v0.4.5 + Dynarec（见 6.5 节） |
 | 游戏窗口回退成窗口模式 | 退出时显示模式被回写 | 保持全屏启动，或重跑 `install_hoi4.sh config` |
 | 桌面图标双击报 file manager 错误 | 缺 FileManager1 D-Bus 服务 | 用面板图标，或确认图标服务已启动 |
+| "screen locker is broken... ConsoleKit or LoginD needed" 锁死 | chroot 无 loginD session，`kscreenlocker_greet` 缺 QML 模块崩溃 4 次 | 启动脚本已根治：禁用屏保、清空 Lock Session 快捷键（`Meta+L`）、并 `chmod -x` 掉 greeter 二进制，让锁屏永不触发。若仍出现，重跑一键启动脚本 |
 
 ### 9.4 明确不要做的事
 
@@ -480,7 +486,7 @@ bash /home/kali/install_hoi4.sh check
 | 路径 | 用途 |
 |---|---|
 | `scripts/android_side.sh` | Android 侧一键脚本（daemon + socket + 唤醒 app） |
-| `scripts/deploy_all.sh` | chroot 侧一键部署 |
+| `scripts/deploy_all.sh` | chroot 侧一键配置工具（装全部环境/脚本/box64，不装游戏本体，提示游戏放哪） |
 | `scripts/start_xfce_anland5.sh` | 桌面主启动脚本 |
 | `scripts/restart_anland5.sh` | 日常一键重启桌面 |
 | `scripts/build.sh` | 从源码编译 KWin/Xwayland（可选） |

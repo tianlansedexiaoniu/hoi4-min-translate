@@ -3,7 +3,7 @@ language="l_simp_chinese"
 graphics={
 	size={ x=2670 y=1200 }
 	min_gui={ x=1280 y=720 }
-	gui_scale=1.300000
+	gui_scale=1.600000
 	refreshRate=60
 	max_refresh_rate=75
 	fullScreen=yes
